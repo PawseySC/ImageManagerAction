@@ -309,19 +309,29 @@ jobs:
           # Ensure Singularity is available (multi-environment support)
           echo "Ensuring Singularity is available..."
 
+          # The Setonix software stack renames the module on every refresh
+          # (4.1.0 -> 4.3.5 with the 2026.11 stack), so try known versions
+          # newest-first, then whatever the newest installed singularity/<ver> is.
+          SING_CANDIDATES="singularity/4.3.5 singularity/4.1.0"
           if command -v singularity >/dev/null 2>&1; then
             echo "✓ Singularity already available in PATH"
-            singularity --version
-          elif module load singularity/4.1.0 2>/dev/null && command -v singularity >/dev/null 2>&1; then
-            echo "✓ Singularity loaded via Setonix module system"
-            singularity --version
           else
+            newest=$(module --terse avail singularity/ 2>&1 | grep -oE '^singularity/[0-9]+(\.[0-9]+)*' | sort -uV | tail -n 1 || true)
+            for m in $SING_CANDIDATES $newest; do
+              if module load "$m" 2>/dev/null && command -v singularity >/dev/null 2>&1; then
+                echo "✓ Singularity loaded via module system ($m)"
+                break
+              fi
+            done
+          fi
+          if ! command -v singularity >/dev/null 2>&1; then
             echo "✗ Singularity not available"
             echo "Tried:"
             echo "  1. Direct PATH lookup (Ella/ARM)"
-            echo "  2. module load singularity/4.1.0 (Setonix)"
+            echo "  2. module load: $SING_CANDIDATES ${newest:-} (Setonix)"
             exit 1
           fi
+          singularity --version
 
           # Build SIF file from Docker archive using Singularity
           echo "Building SIF file from Docker archive..."

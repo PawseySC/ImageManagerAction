@@ -101,9 +101,15 @@ jobs:
           set -euo pipefail
           TAR="${{ steps.mirror.outputs.tar }}"
           SIF="${{ steps.mirror.outputs.sif }}"
-          if command -v singularity >/dev/null 2>&1; then :
-          elif module load singularity/4.1.0 2>/dev/null && command -v singularity >/dev/null 2>&1; then :
-          else echo "Singularity unavailable (PATH / module singularity/4.1.0)"; exit 1; fi
+          # Module version changes with each Setonix stack refresh: try known
+          # versions newest-first, then the newest installed singularity/<ver>.
+          if ! command -v singularity >/dev/null 2>&1; then
+            newest=$(module --terse avail singularity/ 2>&1 | grep -oE '^singularity/[0-9]+(\.[0-9]+)*' | sort -uV | tail -n 1 || true)
+            for m in singularity/4.3.5 singularity/4.1.0 $newest; do
+              if module load "$m" 2>/dev/null && command -v singularity >/dev/null 2>&1; then break; fi
+            done
+          fi
+          command -v singularity >/dev/null 2>&1 || { echo "Singularity unavailable (PATH / module singularity/4.3.5, 4.1.0)"; exit 1; }
           singularity --version
           export MKSQUASHFS_PROCESSORS="$(nproc)" MKSQUASHFS_MEM="80%" MKSQUASHFS_COMP="zstd" MKSQUASHFS_COMP_OPTS="-Xcompression-level 3"
           singularity build --force "$SIF" "docker-archive://$TAR"
